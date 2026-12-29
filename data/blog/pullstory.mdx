@@ -1,0 +1,180 @@
+---
+title: Turning big pull requests into guided tours with pullstory
+date: '2026-12-29'
+tags: ['github', 'code-review', 'cli', 'typescript', 'claude', 'npm']
+draft: false
+summary: A small command line tool that splits a GitHub pull request into short chapters, asks you a few questions, and lets you approve it at the end
+---
+
+## Why?
+
+You open a pull request, and it says **+1,840 −212** in 23 files. GitHub shows them in alphabetical order, so the change that matters is somewhere between a lock file and a renamed test. You scroll, you scroll some more, and then you write "LGTM".
+
+I wanted something that walks me through the change instead: what did it do before, what does it do now, and which lines make it happen. So I built [pullstory](https://github.com/branimir-kirilov/pullstory), a side project that I made mostly for fun.
+
+## Try it
+
+You don't need an account, or even a pull request. The demo uses made-up ones, and sends nothing to GitHub or Claude:
+
+```shell
+npx pullstory --demo
+```
+
+For real pull requests, you need Node 22.18 or newer, the [GitHub CLI](https://cli.github.com) and [Claude Code](https://claude.com/claude-code). Then run it without anything, and it lists the ones that wait for your review:
+
+```shell
+npx pullstory
+```
+
+<p
+  align="center"
+  style={{
+    display: 'flex',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  }}
+>
+  <Image
+    alt="The list of pull requests that wait for a review"
+    src="/static/images/pullstory-list.jpg"
+    width={512}
+    height={580}
+  />
+</p>
+
+If you already know which one you want, give it the number or the link:
+
+```shell
+npx pullstory 123
+```
+
+There is also a [short video](https://github.com/branimir-kirilov/pullstory#readme) in the README.
+
+## How a tour works
+
+### 1. The chapters
+
+A chapter is **one change in behavior**, with its code from all files. It is not a file or a folder. In this example 975 lines were added, but only 19 of them are code. That is a much nicer number to start with :)
+
+<p
+  align="center"
+  style={{
+    display: 'flex',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  }}
+>
+  <Image
+    alt="The first card of a tour, with five chapters"
+    src="/static/images/pullstory-chapters.jpg"
+    width={512}
+    height={580}
+  />
+</p>
+
+### 2. Before, now, and the lines that prove it
+
+Each chapter tells what happened before, what happens now, and shows the few lines that make the difference. You say that it looks good, or you leave a comment.
+
+<p
+  align="center"
+  style={{
+    display: 'flex',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  }}
+>
+  <Image
+    alt="A chapter with the old behavior, the new behavior and the code"
+    src="/static/images/pullstory-chapter.jpg"
+    width={512}
+    height={580}
+  />
+</p>
+
+### 3. A small question
+
+It is easy to press "Looks good" without reading, so some chapters end with a question. Sometimes it is a quiz, and sometimes you have to tap the line that does the work.
+
+<p
+  align="center"
+  style={{
+    display: 'flex',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  }}
+>
+  <Image
+    alt="A quiz question about a late fee, answered correctly"
+    src="/static/images/pullstory-check.jpg"
+    width={512}
+    height={580}
+  />
+</p>
+
+### 4. Your review
+
+On the last card you approve, request changes or comment. Your comments from the chapters go to GitHub together with the review. If you approve, there is confetti 🎉
+
+<p
+  align="center"
+  style={{
+    display: 'flex',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  }}
+>
+  <Image
+    alt="The last card, with the files that the tour left out and three buttons"
+    src="/static/images/pullstory-review.jpg"
+    width={512}
+    height={580}
+  />
+</p>
+
+## How it is built
+
+The idea that shaped everything else: **the AI writes only words, file names and line numbers**. The rest is plain TypeScript.
+
+1. `gh` gets the pull request and its diff.
+2. My code leaves out tests, documents and generated files, which saves a lot of tokens.
+3. Claude gets the rest in one single call, and answers with JSON in a strict format.
+4. My code checks the answer. A chapter that points to lines that don't exist is dropped.
+5. A small local server shows the page, which is made with [Solid](https://www.solidjs.com/).
+
+The code that you see in a tour comes from the diff and never from the AI, so it can't make up a line of code.
+
+It runs on your computer, with your own `gh` and Claude Code logins. There is no pullstory server and no pullstory account. The text and the code of the pull request do go to Claude, though, so check that this is fine for your repository. A big pull request with about 1,200 added lines of code took around 50 seconds and 47k input tokens. The tour is saved, so opening it again is free.
+
+## What I learned
+
+**A strict format matters.** 4 of my first 10 tours failed, only because one field was missing in the answer.
+
+**Fun is not the same as useful.** The first version told stories about invented people. It was fun to read, but too abstract to review real code with. The name stayed :)
+
+**A pull request is text from somebody else.** It can try to trick the AI, or the reader. Before the release I looked for ways to hide a change from the tour, and there were some:
+
+- The tour said that it covered every file, even when a chapter showed only a part of one.
+- A second command on the same line as an `import` was thrown away together with the import.
+- Claude could read hidden HTML comments in the description that the reader never saw.
+
+All three are fixed. Claude also runs without any tools, so it can't do anything except answer. And the last card now lists every file that was left out or not fully shown.
+
+This doesn't make it perfect. A tour can still be wrong, and it is **not a bug finder**. It helps you understand the change, but you are still the reviewer.
+
+## What's next?
+
+I'd like to show the lines that no chapter covers directly in the page, add a risk score to the list, and support other AI agents, starting with Codex. So far I have tested it only on macOS, so if you try it on Linux or Windows, tell me how it went.
+
+If you use Claude Code, there is a plugin too:
+
+```
+/plugin install pullstory --marketplace branimir-kirilov/pullstory
+```
+
+The code is [on GitHub](https://github.com/branimir-kirilov/pullstory) and the package is [on npm](https://www.npmjs.com/package/pullstory). Ideas and issues are welcome!
