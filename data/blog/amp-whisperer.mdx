@@ -1,0 +1,158 @@
+---
+title: Describe a guitar tone and hear it on your amp with Amp Whisperer
+date: '2026-10-09'
+tags: ['guitar', 'webhid', 'usb', 'mcp', 'ai', 'typescript', 'js']
+draft: false
+summary: A web page that turns plain words into a tone on a Fender Mustang LT25 over USB, and the two open source libraries that came with it
+---
+
+## Why?
+
+The Fender Mustang LT25 is a small practice amp with a lot inside: 20 amp models, 26 effects and 60 preset slots. Each model has its own knobs, and the names don't always help. If you want the outro solo of "Comfortably Numb", do you start with "70s UK Clean" or with "Burn"?
+
+It is easier to say how something should sound than to know which models and knobs make that sound. So I built [Amp Whisperer](https://amp.bkirilov.com/): you describe the tone, and it plays on your amp.
+
+> This is an unofficial project. It is not affiliated with, endorsed by or sponsored by Fender.
+
+## Try it
+
+You don't need an amp to look around. The [home page](https://amp.bkirilov.com/) has a working copy of the editor, so you can turn the knobs and swap the models. You just won't hear anything :)
+
+To play with it for real, you need:
+
+1. A Mustang LT25
+2. A USB cable that carries data, like the one from the box
+3. Chrome or Edge on a computer (Windows, Mac, Linux or ChromeOS)
+
+There is no account and nothing to install. The editor is free, and the chat is free too while the project is new.
+
+## How it works
+
+### 1. Connect the amp
+
+Close Fender Tone first, because only one program can use the amp at a time. Then open [the connect page](https://amp.bkirilov.com/amp), press the button and choose the amp from the list that the browser shows. Before anything else happens, all 60 slots are backed up in your browser.
+
+<p
+  align="center"
+  style={{
+    display: 'flex',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  }}
+>
+  <Image
+    alt="The page for connecting the amp, with one big button"
+    src="/static/images/amp-whisperer-connect.jpg"
+    width={512}
+    height={212}
+  />
+</p>
+
+### 2. Describe the tone
+
+Write a song, a player, or plain words like "warmer" and "less fizz". The tone plays on the amp straight away, and you can keep asking for changes until it sounds right. This is the example from the home page:
+
+<p
+  align="center"
+  style={{
+    display: 'flex',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  }}
+>
+  <Image
+    alt="A chat that asks for the Comfortably Numb outro solo, makes it warmer and saves it to slot 41"
+    src="/static/images/amp-whisperer-chat.jpg"
+    width={512}
+    height={566}
+  />
+</p>
+
+### 3. Or turn the knobs yourself
+
+A tone is a chain of five blocks: **stomp → mod → amp → delay → reverb**. The editor shows all of them on one page. Change a model or turn a knob, and you hear it on the amp. You can start from what the chat made, or from one of your own presets.
+
+<p
+  align="center"
+  style={{
+    display: 'flex',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  }}
+>
+  <Image
+    alt="The editor with five blocks, each with a model and its knobs"
+    src="/static/images/amp-whisperer-editor.jpg"
+    width={512}
+    height={540}
+  />
+</p>
+
+### 4. Save it, if you like it
+
+A new tone only plays, and nothing is saved until you press save. If the slot already has a tone, you are asked before it is replaced. And if you change your mind later, every save can be undone.
+
+🎉 The tone is on your amp, and it stays there without the computer!
+
+## How it is built
+
+A web page can talk to a USB device with [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API). Safari and Firefox don't support it, and that is why you need Chrome or Edge.
+
+The part that talks to the amp is a separate library, and it is open source.
+
+### ltamp-js
+
+[ltamp-js](https://github.com/branimir-kirilov/ltamp-js) controls the amp from Node.js and from the browser. It can read presets, switch slots, play a tone without saving it, and save it.
+
+```shell
+npm install ltamp-js
+```
+
+This reads the first preset. It needs Node 20 or newer:
+
+```ts
+import { LtAmp, NodeHidTransport } from 'ltamp-js/node'
+
+const amp = new LtAmp(await NodeHidTransport.open())
+await amp.connect()
+
+const preset = await amp.getPreset(1) // slots are 1–60
+console.log(JSON.parse(preset.json).info.displayName)
+
+await amp.close()
+```
+
+I didn't start from zero. [LtAmp](https://github.com/brentmaxwell/LtAmp) documents how the amp communicates, and the tests of ltamp-js are checked against [ltamp.py](https://github.com/bendertools/ltamp.py). Thanks to both!
+
+### ltamp-mcp
+
+[ltamp-mcp](https://github.com/branimir-kirilov/ltamp-mcp) is an [MCP](https://modelcontextprotocol.io) server built on top of ltamp-js. With it, an AI assistant like Claude Code, Claude Desktop or Cursor can work with the amp directly. For Claude Code, this is all you need:
+
+```shell
+claude mcp add ltamp -- npx -y ltamp-mcp
+```
+
+The setup for the other assistants is in the [README](https://github.com/branimir-kirilov/ltamp-mcp#setup).
+
+Now you can ask it for a tone. It is careful with your presets too:
+
+- It backs up all 60 slots the first time it connects in each run.
+- It refuses to replace a slot that has a tone, unless it is told to overwrite it.
+- It writes every save in a history file, and can undo it.
+
+## Small surprises
+
+**The amp hangs up if you are quiet.** Without a message for 12 to 25 seconds, it ends the connection. The library says "I'm still here" every second, and connects again if the browser has slowed down the page in the background.
+
+**Messages can't overlap.** The amp takes 64 bytes at a time, so one tone is split into many small pieces. If the "I'm still here" message lands between them, the tone is broken and the amp drops the connection. Now each message waits for the one before it.
+
+**A slot called "EMPTY" may not be empty.** It can hold a real tone with that name. That is why the code looks at what is inside the slot, and not at its name.
+
+## Good to know
+
+It is built and tested only on the **LT25** (firmware 2.1.4). For now the library looks only for that model, so the other Mustang LT amps will not show up in the list.
+
+If you have an LT25, [try it](https://amp.bkirilov.com/) and tell me how it went. Ideas and issues are welcome in [ltamp-js](https://github.com/branimir-kirilov/ltamp-js/issues) and [ltamp-mcp](https://github.com/branimir-kirilov/ltamp-mcp/issues)!
