@@ -7,7 +7,7 @@ const siteMetadata = {
     'Discover the blog of Branimir Kirilov, where creativity meets technology. Explore topics on everything that can be done at home (iot, gadgets, cameras), and join me on a journey of discovery and inspiration',
   language: 'en-us',
   theme: 'system', // system, dark or light
-  siteUrl: 'https://bkirilov.com/',
+  siteUrl: 'https://blog.bkirilov.com',
   siteRepo: 'https://github.com/branimir-kirilov/blog',
   siteLogo: '/static/images/logo.png',
   image: '/static/images/avatar.jpg',
